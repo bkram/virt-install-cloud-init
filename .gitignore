@@ -3,3 +3,11 @@ templates/launch-vm.ini
 templates/*lab*
 templates/*local*
 .vscode
+*.tar.gpg
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.coverage

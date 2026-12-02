@@ -1,0 +1,10 @@
+# In .coveragerc rather than pyproject.toml: on Python 3.10, coverage.py only
+# reads pyproject.toml when tomli is installed.
+[run]
+branch = true
+source = cloudvm
+
+[report]
+fail_under = 90
+show_missing = true
+skip_covered = true
