@@ -1,0 +1,15 @@
+#!/usr/bin/python3
+"""Generate a SHA-512 password hash for cloud-init. See README.md, or run with -h."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+try:
+    from cloudvm.passwd import main
+except ImportError as exc:
+    sys.exit(f"Error: {exc}")
+
+if __name__ == "__main__":
+    sys.exit(main())

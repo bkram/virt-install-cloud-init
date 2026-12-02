@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<!-- Fixture for libvirt's in-memory test driver (test:///path/to/this.xml).
+     Every connection to it starts from this state and touches nothing on the
+     host. -->
+<node>
+  <network>
+    <name>default</name>
+    <bridge name="virbr0"/>
+    <forward/>
+    <ip address="192.168.122.1" netmask="255.255.255.0">
+      <dhcp>
+        <range start="192.168.122.2" end="192.168.122.254"/>
+      </dhcp>
+    </ip>
+  </network>
+  <network>
+    <name>isolated</name>
+    <bridge name="virbr1"/>
+    <ip address="10.0.0.1" netmask="255.255.255.0"/>
+  </network>
+  <pool type="dir">
+    <name>vm-pool</name>
+    <target>
+      <path>/vm-pool</path>
+    </target>
+    <volume>
+      <name>vm-web.qcow2</name>
+      <capacity unit="G">4</capacity>
+      <target>
+        <format type="qcow2"/>
+      </target>
+    </volume>
+  </pool>
+  <domain type="test">
+    <name>web</name>
+    <memory>1048576</memory>
+    <os>
+      <type>hvm</type>
+    </os>
+    <devices>
+      <disk type="file" device="disk">
+        <source file="/vm-pool/vm-web.qcow2"/>
+        <target dev="vda" bus="virtio"/>
+      </disk>
+      <disk type="file" device="disk">
+        <source file="/elsewhere/not-in-a-pool.img"/>
+        <target dev="vdb" bus="virtio"/>
+      </disk>
+      <interface type="network">
+        <mac address="52:54:00:00:00:01"/>
+        <source network="default"/>
+      </interface>
+      <interface type="network">
+        <mac address="52:54:00:00:00:02"/>
+        <source network="isolated"/>
+      </interface>
+    </devices>
+  </domain>
+</node>

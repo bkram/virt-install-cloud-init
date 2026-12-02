@@ -1,0 +1,15 @@
+#!/usr/bin/python3
+"""List VMs and their IP addresses. See README.md, or run with -h."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+try:
+    from cloudvm.ips import main
+except ImportError as exc:
+    sys.exit(f"Error: {exc}")
+
+if __name__ == "__main__":
+    sys.exit(main())
