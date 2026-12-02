@@ -7,7 +7,11 @@ SCRIPTHOME="$(dirname "$(dirname "$(realpath "$0")")")"
 LVTEMPLATES="${SCRIPTHOME}/templates"
 
 load_defaults() {
-    if [[ -n "${LAUNCH_VM_INI:-}" && -e "${LAUNCH_VM_INI}" ]]; then
+    if [[ -n "${LAUNCH_VM_INI:-}" ]]; then
+        if [[ ! -r "${LAUNCH_VM_INI}" ]]; then
+            echo "Error: LAUNCH_VM_INI='${LAUNCH_VM_INI}' is not a readable file." >&2
+            exit 1
+        fi
         # shellcheck source=/dev/null
         source "${LAUNCH_VM_INI}"
     elif [[ -e "${LVTEMPLATES}/launch-vm.ini" ]]; then
@@ -19,6 +23,7 @@ load_defaults() {
     fi
 
     NETWORK="${NETWORK:-default}"
+    export LIBVIRT_DEFAULT_URI="${LIBVIRT_DEFAULT_URI:-qemu:///system}"
     DOMAIN="${DOMAIN:-lan}"
 }
 
@@ -42,7 +47,6 @@ get_ip_addrs() {
     local vm_name="$1"
     local primary_mac
     local lease_lines=""
-    local hostname="${vm_name}"
 
     primary_mac="$(get_primary_mac "${vm_name}")"
     if [[ -n "${primary_mac}" ]]; then
@@ -53,14 +57,9 @@ get_ip_addrs() {
         )"
     fi
 
-    if [[ -z "${lease_lines}" ]]; then
-        lease_lines="$(
-            virsh net-dhcp-leases "${NETWORK}" 2>/dev/null | awk -v host="${hostname}" '
-                $0 ~ /^ / && $6 == host { print $5 }
-            '
-        )"
-    fi
-
+    # Leases are matched on MAC address only. A hostname match would also pick
+    # up the lease of a destroyed VM with the same name, which libvirt keeps
+    # until it expires.
     if [[ -n "${lease_lines}" ]]; then
         echo "${lease_lines}" | paste -sd "," -
     fi

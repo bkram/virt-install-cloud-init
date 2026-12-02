@@ -59,8 +59,12 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         --password)
+            if [[ $# -lt 2 ]]; then
+                echo "Error: --password requires a value." >&2
+                exit 1
+            fi
             password_source="arg"
-            password_arg="${2:-}"
+            password_arg="$2"
             shift 2
             ;;
         --raw)

@@ -12,7 +12,7 @@ on other recent Ubuntu/Debian systems with a proper libvirt setup.
 
 ```bash
 sudo apt update
-sudo apt install libvirt-daemon-system libvirt-clients qemu-kvm qemu-utils virtinst wget
+sudo apt install libvirt-daemon-system libvirt-clients qemu-kvm qemu-utils virtinst wget util-linux
 ```
 
 For non-root usage, add your user to the `libvirt` and `kvm` groups:
@@ -21,13 +21,19 @@ For non-root usage, add your user to the `libvirt` and `kvm` groups:
 sudo usermod -aG libvirt,kvm $USER
 ```
 
-### **Required Tools (Local or Remote)**
+### **Required Tools**
 
-These commands must be available on the host where you run the scripts (local system or the remote hypervisor when using `LIBVIRT_DEFAULT_URI`):
+These commands must be available on the machine where you run the scripts,
+also when you deploy to a remote hypervisor with `LIBVIRT_DEFAULT_URI` (the
+remote host only needs libvirt):
 
 - `virsh`
 - `virt-install`
 - `wget`
+- `flock`
+
+The scripts use the system libvirt instance (`qemu:///system`) unless
+`LIBVIRT_DEFAULT_URI` says otherwise.
 
 ---
 
@@ -49,7 +55,9 @@ cp templates/launch-vm.ini-example templates/launch-vm.ini
 
 Edit:
 
-- **`launch-vm.ini`** to configure network, CPUs, RAM, storage pool, etc.
+- **`launch-vm.ini`** to configure network, CPUs, RAM, storage pool and
+  `WAIT_MINUTES` (how long to wait for cloud-init to finish, default 20).
+  Settings you leave out fall back to the built-in defaults.
 - **`cloud-config.yml`** to define the default user, password, and SSH key.
 
 ### **Generate a password hash**
@@ -74,9 +82,12 @@ To support additional distributions, create an INI file in `templates/` (e.g., `
 SOURCE=source-debian12.img
 URL=https://cloud.debian.org/images/cloud/bookworm/daily/latest/debian-12-generic-amd64-daily.qcow2
 OSVARIANT=debian12
-VMPOOL=vm-pool
-CONSOLE="pty,target_type=virtio"
+CONSOLE="pty,target_type=serial"
 ```
+
+`URL`, `SOURCE` and `OSVARIANT` are required. Keep storage settings such as
+`VMPOOL` in `launch-vm.ini`: the distribution file is read last and would
+override them.
 
 ---
 
@@ -96,18 +107,33 @@ virsh pool-autostart vm-pool
 ## **Creating a Virtual Machine**
 
 ```bash
-./bin/launch-vm.sh -d ubuntu22.04 -n MyUbuntuVM -c 2 -m 2048 -s 32 -a 50 -N isolated
+./bin/launch-vm.sh -d ubuntu22.04 -n my-ubuntu-vm -c 2 -m 2048 -s 32 -a 50 -N isolated
 ```
 
 - **`-d ubuntu22.04`** → Uses `templates/ubuntu22.04.ini`
-- **`-n MyUbuntuVM`** → VM name
+- **`-n my-ubuntu-vm`** → VM name. It is also the hostname, so use lower-case
+  letters, digits and `-`
 - **`-c 2`** → CPUs
 - **`-m 2048`** → Memory (MB)
-- **`-s 32`** → Disk size (GB)
+- **`-s 32`** → Root disk size (GB). Without it the disk is as small as the
+  cloud image (often 2-4 GB), which may be too small for the package upgrade
+  that cloud-init runs
 - **`-a 50`** → Additional data disk size (GB)
 - **`-N isolated`** → Secondary NIC attached to libvirt network `isolated`
 - **`-f`** → Force a fresh download of the base image even if it already exists
 - **`-r`** → Recreate: destroy an existing VM of the same name and its volumes, then rebuild
+- **`-S`** → Leave the VM shut off when cloud-init has finished
+
+### **What happens during a run**
+
+`virt-install` boots the VM with a cloud-init ISO attached and waits for the
+`power_state` section of `cloud-config.yml` to power the VM off. It then
+restarts the VM without the ISO, so the VM is left **running** after one
+reboot. With `-S` the VM is left **shut off** instead; start it with
+`virsh start <name>`.
+
+If the VM does not power off within `WAIT_MINUTES`, the run fails. Keep the
+`power_state` section in any custom cloud-config.
 
 ### **Deploying to a Remote Hypervisor**
 
@@ -187,7 +213,7 @@ Now you can SSH to VMs using their hostname.
 
 ```bash
 export LAUNCH_VM_INI="/path/to/custom-launch-vm.ini"
-./launch-vm.sh -d ubuntu22.04 -n test-vm
+./bin/launch-vm.sh -d ubuntu22.04 -n test-vm
 ```
 
 > Uses `/path/to/custom-launch-vm.ini` instead of `templates/launch-vm.ini`.
@@ -196,7 +222,7 @@ export LAUNCH_VM_INI="/path/to/custom-launch-vm.ini"
 
 ```bash
 export CLOUD_CONFIG="/custom/path/cloud-config.yml"
-./launch-vm.sh -d ubuntu22.04 -n test-vm
+./bin/launch-vm.sh -d ubuntu22.04 -n test-vm
 ```
 
 > Uses `/custom/path/cloud-config.yml` instead of `templates/cloud-config.yml`.
@@ -204,13 +230,14 @@ export CLOUD_CONFIG="/custom/path/cloud-config.yml"
 ### **Use a specific Python interpreter for `virt-install`**
 
 ```bash
-export PYTHON="/usr/bin/python3.12"
-./launch-vm.sh -d ubuntu22.04 -n test-vm
+export VIRT_INSTALL_PYTHON="/usr/bin/python3.12"
+./bin/launch-vm.sh -d ubuntu22.04 -n test-vm
 ```
 
-> `virt-install` is run under `${PYTHON:-/usr/bin/python3}`. Set `PYTHON` if the
-> `python3` first on your `PATH` (e.g. a Homebrew/pyenv one) lacks the system
-> `gi`/`libvirt` bindings and fails with `ModuleNotFoundError: No module named 'gi'`.
+> `virt-install` is run under `${VIRT_INSTALL_PYTHON:-/usr/bin/python3}`, so an
+> active virtual environment does not affect it. Set `VIRT_INSTALL_PYTHON` only
+> when `/usr/bin/python3` lacks the `gi` and `libvirt` bindings. The script checks
+> the interpreter before it starts and says so if the bindings are missing.
 
 ---
 

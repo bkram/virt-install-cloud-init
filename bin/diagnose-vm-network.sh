@@ -12,7 +12,11 @@ usage() {
 }
 
 load_defaults() {
-    if [[ -n "${LAUNCH_VM_INI:-}" && -e "${LAUNCH_VM_INI}" ]]; then
+    if [[ -n "${LAUNCH_VM_INI:-}" ]]; then
+        if [[ ! -r "${LAUNCH_VM_INI}" ]]; then
+            echo "Error: LAUNCH_VM_INI='${LAUNCH_VM_INI}' is not a readable file." >&2
+            exit 1
+        fi
         # shellcheck source=/dev/null
         source "${LAUNCH_VM_INI}"
     elif [[ -e "${LVTEMPLATES}/launch-vm.ini" ]]; then
@@ -23,6 +27,7 @@ load_defaults() {
     fi
 
     NETWORK="${NETWORK:-default}"
+    export LIBVIRT_DEFAULT_URI="${LIBVIRT_DEFAULT_URI:-qemu:///system}"
 }
 
 show_vm() {
